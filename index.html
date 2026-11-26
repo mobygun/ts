@@ -38,6 +38,7 @@ h1,h2{font-family:var(--font-display);font-weight:800;margin:0;letter-spacing:-.
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .tile{display:flex;flex-direction:column;justify-content:space-between;gap:18px;min-height:150px;padding:18px;border-radius:18px;background:var(--surface);border:1px solid var(--line);text-decoration:none;color:var(--ink)}
 .tile:active{transform:scale(.985)}
+.tile:last-child:nth-child(odd){grid-column:1/-1;min-height:120px}
 .tile.dark{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .tile .ic{width:30px;height:30px}
 .tile b{display:block;font-family:var(--font-display);font-size:20px;font-weight:800;letter-spacing:-.02em}
@@ -56,6 +57,9 @@ h1,h2{font-family:var(--font-display);font-weight:800;margin:0;letter-spacing:-.
 .more-t{background:none;border:0;color:var(--muted);font-size:13.5px;align-self:flex-start;padding:2px 0;cursor:pointer}
 .more-f{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .more-f input:last-child{grid-column:1/-1}
+.add input.req{border:1.5px solid var(--red);background:var(--surface)}
+.add input.req::placeholder{color:var(--red);opacity:.75}
+.add input.bad{background:var(--red-soft)}
 .tabs{display:flex;gap:4px;background:var(--soft);border-radius:12px;padding:4px}
 .tabs button{flex:1;border:0;background:none;border-radius:9px;padding:10px;font-weight:700;color:var(--muted);cursor:pointer}
 .tabs button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
@@ -148,7 +152,6 @@ function viewHome() {
     <a class="tile dark" href="${LINKS.coupang}">${ic('board', 'ic')}<div>${c ? (c.today ? `<em class="badge">오늘 마감 ${c.today}</em>` : `<em class="badge calm">할 일 ${c.todo}</em>`) : ''}<b>쿠팡 현황판</b><span>공사 일정 · 차례 · 기록</span></div></a>
     <a class="tile" href="#supplies">${ic('cart', 'ic')}<div>${need ? `<em class="badge">주문할 것 ${need}</em>` : '<em class="badge calm">다 샀어요</em>'}<b>필요용품</b><span>적어두고 한 번에 결제</span></div></a>
     <a class="tile" href="${LINKS.write}">${ic('pen', 'ic')}<div><b>작성 앱</b><span>경비 · 운행기록 · 업무일지</span></div></a>
-    <a class="tile" href="${LINKS.praise}">${ic('star', 'ic')}<div><b>칭찬스티커</b><span>칭찬스티커 판</span></div></a>
   </nav>`;
 }
 
@@ -168,9 +171,9 @@ function viewSupplies() {
   <a class="back" href="#home">${ic('back')}<span>TS 업무판</span></a>
   <h1 style="font-size:28px">필요용품</h1>
   <form class="add" id="addf">
-    <div class="add-row"><input id="nName" placeholder="필요한 것 (예: 코팅지)" aria-label="품목" autocomplete="off"><input id="nQty" placeholder="수량" aria-label="수량" autocomplete="off"><button class="btn pri" type="submit">추가</button></div>
-    ${st.more ? `<div class="more-f"><input id="nSite" placeholder="어디에 (현장·사무실)"><input id="nWho" placeholder="요청한 사람" value="${esc(myName())}"><input id="nNote" placeholder="메모 (규격·색상 등)"><input id="nLink" placeholder="구매 링크 (있으면)" inputmode="url"></div>` : ''}
-    <button class="more-t" type="button" id="moreT">${st.more ? '간단히' : '+ 현장·요청자·메모·링크'}</button>
+    <div class="add-row"><input id="nName" class="req" placeholder="필요한 것 (예: 코팅지)" aria-label="품목 (필수)" aria-required="true" autocomplete="off"><input id="nQty" class="req" placeholder="수량" aria-label="수량 (필수)" aria-required="true" autocomplete="off"><button class="btn pri" type="submit">추가</button></div>
+    <div class="more-f"><input id="nSite" placeholder="어디에 (현장·사무실)"><input id="nWho" placeholder="요청한 사람" value="${esc(myName())}"><input id="nNote" placeholder="메모 (규격·색상 등)"><input id="nLink" placeholder="구매 링크 (있으면)" inputmode="url"></div>
+    <div class="err" id="addErr"></div>
   </form>
   <div class="tabs" role="tablist"><button data-tab="need" class="${st.tab === 'need' ? 'on' : ''}">주문할 것 ${need.length}</button><button data-tab="paid" class="${st.tab === 'paid' ? 'on' : ''}">결제 완료 ${paid.length}</button></div>
   ${st.tab === 'need' ? `
@@ -229,13 +232,16 @@ function render() {
     f.onsubmit = async (e) => {
       e.preventDefault();
       const g = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
-      const name = g('nName'); if (!name) { document.getElementById('nName').focus(); return; }
+      const name = g('nName'), qtyIn = g('nQty');
+      const miss = [['nName', name], ['nQty', qtyIn]].filter(([, v]) => !v);
+      document.querySelectorAll('.add input.req').forEach((el) => el.classList.toggle('bad', !el.value.trim()));
+      if (miss.length) { document.getElementById('addErr').textContent = '빨간 칸(필요한 것, 수량)을 채워주세요.'; document.getElementById(miss[0][0]).focus(); return; }
       const who = g('nWho'); if (who) setName(who);
       const row = { id: uid(), name, qty: g('nQty'), site: g('nSite'), who: who || myName(), note: g('nNote'), link: g('nLink') };
       try { await rpc('ts_supply_save', { p_row: row }); st.tab = 'need'; await loadItems(); render(); document.getElementById('nName').focus(); toast(`${name} 추가했어요`); }
       catch (er) { toast(er.message); }
     };
-    document.getElementById('moreT').onclick = () => { st.more = !st.more; render(); };
+
   }
   const sa = document.getElementById('selAll');
   if (sa) sa.onclick = () => { const need = st.items.filter((x) => !x.paid); if (st.sel.size === need.length) st.sel.clear(); else need.forEach((x) => st.sel.add(x.id)); render(); };
