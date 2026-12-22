@@ -1,0 +1,37 @@
+# Supabase 무료 프로젝트는 7일 동안 접속이 없으면 자동으로 멈춰요(pause).
+# 이 작업이 3일마다 데이터베이스를 한 번씩 조회해서 멈추지 않게 깨워 둡니다.
+# 칭찬스티커·TS 업무판·쿠팡 현황판이 같은 Supabase 프로젝트(tscore-coupang)를 씁니다.
+name: Supabase 깨워두기
+
+on:
+  schedule:
+    - cron: "17 0 */3 * *"   # 3일마다 09:17 (한국시간)
+  workflow_dispatch:          # Actions 탭에서 직접 실행도 가능
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Supabase에 조회 요청 보내기
+        env:
+          URL: https://fmvalyilaoucwgjzkolv.supabase.co
+          KEY: sb_publishable_2vyG5pRDNIfATkZm7g1r7A_F4F5BWua   # 공개용(publishable) 키 — index.html에도 들어 있는 키
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" "$URL/rest/v1/supplies?select=id&limit=1" -H "apikey: $KEY" -H "Authorization: Bearer $KEY")
+          echo "응답 코드: $code"
+          if [ "$code" != "200" ]; then echo "::error::Supabase가 응답하지 않아요. 대시보드에서 프로젝트가 멈췄는지(paused) 확인하세요."; exit 1; fi
+
+      # GitHub은 60일 동안 저장소에 변화가 없으면 예약 작업을 꺼버려서, 한 달에 한 번 기록을 남겨 둡니다.
+      - uses: actions/checkout@v4
+      - name: 한 달에 한 번 기록 남기기
+        run: |
+          if [ "$(date -u +%d)" -le "03" ]; then
+            date -u +"%Y-%m-%dT%H:%MZ" > .github/last-ping.txt
+            git config user.name "keepalive-bot"
+            git config user.email "keepalive-bot@users.noreply.github.com"
+            git add .github/last-ping.txt
+            git commit -m "Supabase 깨워두기 기록" && git push || true
+          fi
